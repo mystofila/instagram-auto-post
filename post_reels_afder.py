@@ -75,7 +75,14 @@ def wrap_text(draw, text, font, max_w):
 # ── Scraping JFT ───────────────────────────────────────────────────────────────
 
 def scrape_jft():
-    r = requests.get(JFT_URL, timeout=15, headers={"User-Agent": "Mozilla/5.0"})
+    # Un 406 = le site refuse une requête qui ne ressemble pas à un navigateur : en-têtes complets
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+    }
+    r = requests.get(JFT_URL, timeout=15, headers=headers)
     r.raise_for_status()
     soup = BeautifulSoup(r.text, "html.parser")
 
@@ -95,7 +102,7 @@ def scrape_jft():
 
 # ── Génération citation DeepSeek ───────────────────────────────────────────────
 
-def generate_quote():
+def _generate_quote_jft():
     jft = scrape_jft()
     client = OpenAI(
         api_key  = DEEPSEEK_API_KEY,
@@ -117,13 +124,40 @@ def generate_quote():
         "8. Réponds UNIQUEMENT avec la phrase, rien d'autre"
     )
     resp = client.chat.completions.create(
-        model       = "deepseek-chat",
+        model       = "deepseek-v4-flash",
         messages    = [{"role": "user", "content": prompt}],
         max_tokens  = 256,
         temperature = 0.7,
+        extra_body  = {"thinking": {"type": "disabled"}},  # sinon la réflexion mange les 256 tokens
     )
     raw = resp.choices[0].message.content.strip()
     return raw.replace(" | ", "\n").replace("|", "\n")
+
+# ── Citations de secours (site JFT ou DeepSeek indisponible) ────────────────────
+
+CITATIONS_SECOURS = [
+    "Juste pour aujourd'hui : je choisis de prendre soin de moi, un pas à la fois.",
+    "Juste pour aujourd'hui : je m'autorise à demander de l'aide sans avoir honte.",
+    "Juste pour aujourd'hui : je reste fidèle à moi-même, même quand c'est difficile.",
+    "Juste pour aujourd'hui : je me souviens que je peux compter sur les autres.",
+    "Juste pour aujourd'hui : je célèbre chaque petite victoire sur mon chemin.",
+    "Juste pour aujourd'hui : j'accueille mes émotions sans me juger.",
+    "Juste pour aujourd'hui : je laisse hier derrière moi et je regarde devant.",
+    "Juste pour aujourd'hui : notre communauté me rappelle que l'espoir est possible.",
+    "Juste pour aujourd'hui : je fais confiance au chemin, même quand il est lent.",
+    "Juste pour aujourd'hui : je choisis la douceur envers moi-même.",
+    "Juste pour aujourd'hui : je respire, je ralentis, et je tiens bon.",
+    "Juste pour aujourd'hui : je reconnais le chemin déjà parcouru.",
+    "Juste pour aujourd'hui : je m'entoure de personnes qui me font du bien.",
+    "Juste pour aujourd'hui : je peux recommencer, autant de fois qu'il le faut.",
+]
+
+def generate_quote():
+    try:
+        return _generate_quote_jft()
+    except Exception as e:
+        print(f"JFT/DeepSeek indisponible ({type(e).__name__}: {e}) → citation de secours")
+        return CITATIONS_SECOURS[datetime.date.today().toordinal() % len(CITATIONS_SECOURS)]
 
 # ── Dessin d'une frame ─────────────────────────────────────────────────────────
 
